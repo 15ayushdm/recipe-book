@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Recipe Book</title>
+<meta name="description" content="Family recipes with checkable steps and a batch multiplier that rewrites every quantity.">
+<meta name="theme-color" content="#F2F4F0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111410" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232E6B46'/><rect x='5' y='12' width='22' height='2.8' rx='1.4' fill='%23fff'/><path d='M8 15.5h16V20a5 5 0 0 1-5 5h-6a5 5 0 0 1-5-5z' fill='%23fff'/><path d='M16 4.5v4M11.5 6.5v2M20.5 6.5v2' stroke='%23fff' stroke-width='1.7' stroke-linecap='round' opacity='.7'/></svg>">
+<style>
+/* standalone page reset (the artifact host used to supply this) */
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;font:14px system-ui,-apple-system,sans-serif}
+img{max-width:100%}
+[hidden]{display:none!important}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: fixed recipe rail on the left at desktop width, single scrolling column on phones,
+   with a sticky scale bar that rewrites every quantity in place. */
+:root{
+  --bg:#F2F4F0; --surface:#FFFFFF; --surface-2:#E9EDE6;
+  --fg:#1A1F18; --muted:#616B5C; --faint:#8A9384;
+  --line:#D9DFD4; --line-strong:#C3CCBC;
+  --accent:#2E6B46; --accent-soft:#DCE9DF;
+  --hot:#B45E13; --hot-soft:#F6E7D4;
+  --done:#7E8C78;
+  --font-display:'Fraunces','Iowan Old Style',Georgia,serif;
+  --font-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111410; --surface:#191D17; --surface-2:#212619;
+    --fg:#E7EDE3; --muted:#9BA595; --faint:#7A8474;
+    --line:#2A3026; --line-strong:#3A4335;
+    --accent:#7CC295; --accent-soft:#1D2C22;
+    --hot:#E09A4C; --hot-soft:#2E2417;
+    --done:#6E7A69;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111410; --surface:#191D17; --surface-2:#212619;
+  --fg:#E7EDE3; --muted:#9BA595; --faint:#7A8474;
+  --line:#2A3026; --line-strong:#3A4335;
+  --accent:#7CC295; --accent-soft:#1D2C22;
+  --hot:#E09A4C; --hot-soft:#2E2417;
+  --done:#6E7A69;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:40;background:var(--bg)}
+h1,h2,h3{margin:0;font-family:var(--font-display);font-weight:600;text-wrap:balance}
+button{font:inherit;color:inherit}
+
+.shell{display:grid;grid-template-columns:1fr;max-width:1180px;margin:0 auto}
+
+/* ---------- rail ---------- */
+.rail{display:none}
+.rail-inner{position:sticky;top:calc(env(safe-area-inset-top,0px) + 18px);padding:22px 10px 40px 0}
+.brand{padding:0 12px 18px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.brand h1{font-size:21px;letter-spacing:-0.01em;line-height:1.2}
+.brand p{margin:5px 0 0;font-size:12px;color:var(--faint);letter-spacing:.02em}
+.grp{margin:0 0 16px}
+.grp-h{font-size:10.5px;letter-spacing:.11em;text-transform:uppercase;color:var(--faint);padding:0 12px 6px;font-weight:600}
+.rl{display:block;width:100%;text-align:left;background:none;border:0;padding:7px 12px;border-radius:7px;cursor:pointer;font-size:14px;color:var(--muted);line-height:1.3}
+.rl:hover{background:var(--surface-2);color:var(--fg)}
+.rl[aria-current="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.rl .tick{float:right;font-size:11px;color:var(--accent);opacity:.85;font-variant-numeric:tabular-nums}
+
+/* ---------- main ---------- */
+main{min-width:0;padding-bottom:64px}
+.pad{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+.mobilebar{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--bg);border-bottom:1px solid var(--line);padding-block:10px}
+.mobilebar .row{display:flex;gap:10px;align-items:center}
+.mobilebar h1{font-size:16px;white-space:nowrap}
+select{flex:1;min-width:0;background:var(--surface);color:var(--fg);border:1px solid var(--line-strong);border-radius:8px;padding:8px 10px;font:inherit;font-size:14px}
+
+.head{padding-block:22px 0}
+.eyebrow{font-size:10.5px;letter-spacing:.11em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.head h2{font-size:clamp(27px,6vw,38px);letter-spacing:-0.02em;margin:7px 0 0;line-height:1.08}
+.times{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.chip{font-size:11.5px;color:var(--muted);background:var(--surface-2);border-radius:99px;padding:3px 10px;font-variant-numeric:tabular-nums}
+
+.scalebar{position:sticky;top:calc(env(safe-area-inset-top,0px) + 54px);z-index:20;background:var(--bg);padding-block:12px;margin-top:14px;border-bottom:1px solid var(--line)}
+.scalebar .inner{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.scalelabel{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.scales{display:flex;gap:4px;background:var(--surface-2);padding:3px;border-radius:9px}
+.sc{border:0;background:none;padding:6px 11px;border-radius:7px;font-size:13.5px;font-weight:500;cursor:pointer;color:var(--muted);font-variant-numeric:tabular-nums}
+.sc:hover{color:var(--fg)}
+.sc[aria-pressed="true"]{background:var(--surface);color:var(--hot);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.custom{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--muted)}
+.custom input{width:62px;background:var(--surface);border:1px solid var(--line-strong);border-radius:7px;padding:5px 7px;font:inherit;font-size:13.5px;color:var(--fg);font-variant-numeric:tabular-nums}
+.spacer{flex:1}
+.ghost{border:1px solid var(--line-strong);background:none;border-radius:7px;padding:6px 11px;font-size:12.5px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.ghost:hover{color:var(--fg);border-color:var(--fg)}
+
+.progress{display:flex;align-items:center;gap:10px;margin-top:10px}
+.bar{flex:1;height:4px;background:var(--surface-2);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .22s ease}
+.pct{font-size:11.5px;color:var(--faint);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.note{margin-top:18px;background:var(--hot-soft);border-left:3px solid var(--hot);border-radius:0 var(--r) var(--r) 0;padding:11px 14px;font-size:13.5px;color:var(--fg)}
+.note b{color:var(--hot)}
+.note a{color:var(--hot);font-weight:600}
+
+section.blk{margin-top:30px}
+.blk-h{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
+.blk-h h3{font-size:15px;letter-spacing:.01em}
+.blk-h span{font-size:11.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.ing{display:grid;grid-template-columns:auto 1fr auto;gap:0 12px;align-items:baseline;padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.ing:last-child{border-bottom:0}
+.ing:hover{background:var(--surface-2)}
+.ing .nm{font-size:14.5px;min-width:0}
+.ing .sub{display:block;font-size:11.5px;color:var(--faint);margin-top:1px}
+.qty{text-align:right;font-size:14.5px;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:500}
+.qty .alt{display:block;font-size:11.5px;color:var(--faint);font-weight:400}
+.qty.scaled{color:var(--hot)}
+.was{display:block;font-size:10.5px;color:var(--faint);font-weight:400;font-variant-numeric:tabular-nums}
+
+ol.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+ol.steps li{display:grid;grid-template-columns:auto auto 1fr;gap:0 12px;padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer;align-items:start}
+ol.steps li:last-child{border-bottom:0}
+ol.steps li:hover{background:var(--surface-2)}
+.num{counter-increment:s;font-size:11.5px;color:var(--faint);font-variant-numeric:tabular-nums;padding-top:3px;min-width:14px}
+.num::before{content:counter(s)}
+.txt{font-size:14.5px;line-height:1.52;min-width:0}
+.txt .opts{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.txt .opts li{display:block;padding:0;border:0;cursor:default;font-size:13px;color:var(--muted);background:none}
+.txt .opts b{color:var(--fg);font-weight:600}
+
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:18px;height:18px;border:1.5px solid var(--line-strong);border-radius:5px;background:var(--surface);cursor:pointer;flex:none;margin:0;position:relative;top:2px}
+input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
+input[type=checkbox]:checked::after{content:"";position:absolute;left:5px;top:1.5px;width:5px;height:10px;border:solid var(--surface);border-width:0 2px 2px 0;transform:rotate(42deg)}
+input[type=checkbox]:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.done .nm,.done .qty,.done .txt{color:var(--done);text-decoration:line-through;text-decoration-thickness:1px}
+.done .qty .alt,.done .sub,.done .was{color:var(--done);text-decoration:line-through}
+
+.variants{display:flex;gap:4px;background:var(--surface-2);padding:3px;border-radius:9px;margin-bottom:12px;width:fit-content}
+.vb{border:0;background:none;padding:6px 14px;border-radius:7px;font-size:13.5px;cursor:pointer;color:var(--muted)}
+.vb[aria-pressed="true"]{background:var(--surface);color:var(--accent);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+
+.foot{margin-top:38px;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--faint);line-height:1.6}
+
+@media (min-width:860px){
+  .shell{grid-template-columns:234px 1fr;gap:34px}
+  .rail{display:block}
+  .mobilebar{display:none}
+  .scalebar{top:calc(env(safe-area-inset-top,0px) + 0px)}
+  main{padding-right:max(24px,env(safe-area-inset-right,0px))}
+  .pad{padding-left:0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="rail" aria-label="Recipes">
+    <div class="rail-inner">
+      <div class="brand">
+        <h1>Recipe Book</h1>
+        <p>Mom's kitchen, scaled</p>
+      </div>
+      <div id="railList"></div>
+    </div>
+  </nav>
+
+  <main>
+    <div class="mobilebar pad">
+      <div class="row">
+        <h1>Recipes</h1>
+        <select id="picker" aria-label="Choose a recipe"></select>
+      </div>
+    </div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<script>
+/* ------------------------------------------------------------------ data */
+const T=(n,q,u,o={})=>Object.assign({n,q,u},o);
+const F=(n,free)=>({n,free});
+
+const PASTE_USERS=['rajma','egg-curry','palak-paneer','cauliflower-curry'];
+
+const R=[
+{
+ id:'curry-paste', name:'Curry Paste', group:'Base',
+ blurb:'The mother sauce. Four of the curries below start from a cup of it.',
+ times:{prep:15,method:50},
+ ing:[
+  T('Onion',1,'medium'),
+  T('Roma Tomatoes',4,'medium',{alt:{q:1,u:'can',n:'tomato puree'}}),
+  T('Ginger',2,'cubic inch',{alt:{q:2,u:'tsp',n:'paste'}}),
+  T('Garlic',4,'clove',{alt:{q:2,u:'tsp',n:'paste'}}),
+  T('Green Chili',[4,5],'',{sub:'to taste'}),
+  T('Oil',[2,3],'Tbsp'),
+  T('Cumin Seeds',0.5,'Tbsp',{sub:'jeera'}),
+  T('Turmeric powder',1,'tsp',{sub:'haldi'}),
+  T('Coriander powder',2,'Tbsp',{sub:'dhaniya'}),
+  F('Salt','To taste')
+ ],
+ prep:[
+  'Peel and finely chop the onion.',
+  'Peel the ginger & garlic.',
+  'Wash and finely chop the ginger, garlic, green chili and tomatoes. Instead of finely chopping, all these can be pureed using a hand blender. For the easy version, puree all together. For the fancy version, puree ginger + garlic together and tomato + green chili together in separate iterations.'
+ ],
+ method:[
+  'Start with a clean pan. Place over the stove, turn on stove to medium heat and allow pan to dry.',
+  'When pan is warm, add oil. You can check by placing your palm above the pan surface (NOT touching the pan) and feeling the radiated heat from a few inches above.',
+  'When the oil is hot enough, add cumin seeds so they splatter. Lift the pan from one side and slant it a bit so the seeds are fully soaked in the oil. The seeds should splatter but not burn, so the oil temperature should be just right. Check by adding 1 cumin seed and seeing if it splatters.',
+  'When the splattering ends (in a few seconds), add the onion and sauté for about 15 min until translucent and brown/caramelized.'
+ ],
+ variantLabel:'Finish',
+ variants:{
+  Easy:[
+   'Add the pureed mixture of ginger, garlic, green chili and tomatoes and sauté for about 2 min.',
+   'Add salt, turmeric and coriander and sauté for about 45 min or until the oil separates.',
+   'The curry paste is now ready to be used in a curry dish or stored in the refrigerator for later use.'
+  ],
+  Fancy:[
+   'Add the chopped ginger & garlic (or paste). Stir until slightly brown but not burned. (5 min).',
+   'Add chopped tomatoes & green chili (or puree). Add salt. Cover and cook for about 15 min to allow the cut tomatoes to soften. If using puree, allow the tomatoes to cook.',
+   'Add turmeric and coriander and sauté for about 10 min or until the oil separates.',
+   'The curry paste is now ready to be used in a curry dish or stored in the refrigerator for later use.'
+  ]
+ }
+},
+{
+ id:'rajma', name:'Rajma / Any Beans', group:'From the curry paste', paste:1,
+ times:{prep:15,method:45},
+ ing:[
+  T('Curry Paste',1,'cup'),
+  T('Kidney beans',2,'can',{alt:{q:1.5,u:'cup',n:'dry kidney beans'}}),
+  T('Oil',[2,3],'Tbsp'),
+  F('Salt','To taste'),
+  F('Water','As needed'),
+  T('Garam masala',1,'tsp'),
+  T('Cilantro',1,'bunch',{sub:'for garnishing',opt:true}),
+  T('Kasoori Methi',1,'Tbsp',{opt:true})
+ ],
+ prep:[
+  'If using dry beans, wash & drain a few times and then soak in water overnight. Beans will swell overnight, so enough water (to cover the beans once they swell) is needed.',
+  'Boil the beans in a pressure cooker with water and salt. Once pressure develops, reduce to medium heat and allow to cook for 2–3 whistles.',
+  'When the pressure settles, open the cooker and allow to cool a bit.',
+  'When using canned beans, the above 3 steps can be skipped. Wash and drain the beans to remove any excess salt.',
+  'Finely chop cilantro leaves. Wash and drain.'
+ ],
+ method:[
+  'Start with a clean pot. Place over the stove, turn on stove to medium heat and allow pot to dry.',
+  'In the pot, mix curry paste, beans & water. Cook and stir intermittently for about 45 min, or until it reduces to the consistency you want.',
+  'Turn stove off.',
+  'Garnish with kasoori methi, garam masala and cilantro. Enjoy!'
+ ],
+ note:'<b>Instant Pot, soaked beans:</b> high pressure 8 min, then natural release ~15 min — the equivalent of 2–3 whistles. Use fresh water covering the beans by an inch, salt it, and add 1 Tbsp oil to keep the foam off the vent. Skip the Bean/Chili preset; it runs ~30 min and is meant for unsoaked beans. Keep the cooking liquid for thinning the curry.'
+},
+{
+ id:'egg-curry', name:'Egg Curry', group:'From the curry paste', paste:1,
+ times:{prep:15,method:45},
+ ing:[
+  T('Curry Paste',1,'cup'),
+  T('Eggs',[4,6],''),
+  T('Potatoes',2,'',{opt:true}),
+  T('Frozen peas',0.5,'cup',{opt:true}),
+  T('Oil',[2,3],'Tbsp'),
+  T('Asafoetida',1,'pinch',{sub:'hing'}),
+  F('Salt','To taste'),
+  T('Water',2,'cup'),
+  T('Garam masala',1,'tsp'),
+  T('Cilantro',1,'bunch',{sub:'for garnishing',opt:true}),
+  T('Kasoori Methi',1,'Tbsp',{opt:true})
+ ],
+ prep:[
+  'Boil eggs: heat water on the stove and when slightly warm, carefully drop eggs so they do not break. Allow to boil for 5–10 minutes.',
+  'When cool, peel the eggs and fork them. This lets some of the spices seep through when cooking with the curry.',
+  'Wash and cut the potatoes.',
+  'Wash & drain the peas.',
+  'Finely chop cilantro leaves. Wash and drain.'
+ ],
+ method:[
+  'Start with a clean pan. Place over the stove, turn on stove and ensure pan is dry. Keep the stove on medium heat.',
+  'When pan is warm, add oil. Check by placing your palm above the pan surface (NOT touching the pan) and feeling the radiated heat.',
+  'When the oil is hot enough, add asafoetida & potatoes to let them partially cook (cover).',
+  'Add eggs and sauté so the eggs get a light brown, crisp coating.',
+  'Add peas, curry paste, water and mix.',
+  'When the mixture starts boiling, reduce heat to medium and boil until you get the desired consistency.',
+  'Turn stove off.',
+  'Garnish with kasoori methi, garam masala and cilantro. Enjoy!'
+ ]
+},
+{
+ id:'palak-paneer', name:'Palak Paneer', group:'From the curry paste', paste:1,
+ times:{prep:15,method:45},
+ ing:[
+  T('Curry Paste',1,'cup'),
+  T('Paneer',1,'block',{sub:'3 × 3 × 2 in — typically half a block'}),
+  T('Spinach',1,'bag',{sub:'organic baby spinach'}),
+  T('Oil',[2,3],'Tbsp'),
+  T('Asafoetida',1,'pinch',{sub:'hing'}),
+  F('Salt','To taste'),
+  T('Water',2,'cup'),
+  T('Garam masala',1,'tsp')
+ ],
+ prep:[
+  'Wash and drain the spinach.',
+  'Start with a clean pan. Place over the stove, turn on stove to medium heat and allow pan to dry.',
+  'When pan is warm, add oil.',
+  'Add the spinach and salt and cook to soften. It is normal for the water to separate. This takes about 10 min.',
+  'Allow to cool.',
+  'Blend manually or with a hand blender to a preferred consistency.',
+  'Cut the paneer into ½ inch cubes.'
+ ],
+ method:[
+  'Start with a clean pan. Place over the stove, turn on stove to medium heat and allow pan to dry.',
+  'When pan is warm, add oil.',
+  'When the oil is hot enough, add asafoetida and allow to cook for about 15 seconds.',
+  'Add the cooked spinach, curry paste and incorporate the water.',
+  'Allow to cook until the mixture starts boiling and is of the desired consistency.',
+  'Add the paneer and cook for about 5–10 min.',
+  'Turn stove off. Garnish with kasoori methi, garam masala and cilantro. Enjoy!'
+ ]
+},
+{
+ id:'cauliflower-curry', name:'Cauliflower Curry', group:'From the curry paste', paste:1,
+ times:{prep:15,method:45},
+ ing:[
+  T('Curry Paste',1,'cup'),
+  T('Cauliflower',1,'head'),
+  T('Potatoes',2,'',{opt:true}),
+  T('Frozen peas',0.5,'cup',{opt:true}),
+  T('Oil',[2,3],'Tbsp'),
+  T('Asafoetida',1,'pinch',{sub:'hing'}),
+  F('Salt','To taste'),
+  T('Water',2,'cup'),
+  T('Garam masala',1,'tsp'),
+  T('Cilantro',1,'bunch',{sub:'for garnishing',opt:true}),
+  T('Kasoori Methi',1,'Tbsp',{opt:true})
+ ],
+ prep:[
+  'Cut and wash the cauliflower into 1 cubic inch pieces.',
+  'Wash and cut the potatoes.',
+  'Wash & drain the peas.',
+  'Finely chop cilantro leaves. Wash and drain.'
+ ],
+ method:[
+  'Start with a clean pan. Place over the stove, turn on stove and ensure pan is dry. Keep the stove on medium heat.',
+  'When pan is warm, add oil.',
+  'When the oil is hot enough, add asafoetida & potatoes to let them partially cook (cover).',
+  'Add cauliflower florets and sauté so they get slightly cooked (5 min).',
+  'Add peas, curry paste, water and mix.',
+  'When the mixture starts boiling, reduce heat to medium and boil until the cauliflower & potato are cooked and you get the desired consistency.',
+  'Turn stove off.',
+  'Garnish with kasoori methi, garam masala and cilantro. Enjoy!'
+ ]
+},
+{
+ id:'baigan-bharta', name:'Baigan Bharta', group:'Mains',
+ times:{prep:45,method:30},
+ ing:[
+  T('Roundish Eggplant',1,'',{sub:'light weight means fewer seeds, which is good'}),
+  T('Onion',1,'big'),
+  T('Roma Tomatoes',[4,5],'medium'),
+  T('Ginger',2,'cubic inch',{alt:{q:2,u:'tsp',n:'paste'}}),
+  T('Garlic',[4,5],'clove'),
+  T('Green Chili',[4,5],'',{sub:'to taste'}),
+  T('Garam Masala',1,'tsp',{sub:'store bought'}),
+  T('Turmeric powder',1,'tsp',{sub:'haldi'}),
+  T('Coriander powder',2,'tsp'),
+  F('Salt','To taste'),
+  T('Oil',1,'Tbsp'),
+  T('Cumin Seeds',1,'tsp',{sub:'jeera'}),
+  T('Cilantro',1,'bunch',{sub:'for garnishing',opt:true}),
+  T('Kasoori Methi',1,'tsp',{opt:true})
+ ],
+ prep:[
+  {t:'Wash eggplant. It needs to be cooked first. Three ways, easiest to hardest:',opts:[
+   ['Microwave','Peel & cut into long pieces. Place in a microwave dish with some water and salt. Cover and microwave 10 minutes until well-cooked and soft.'],
+   ['Oven','Make 4 one-inch slits in the eggplant. Insert a garlic clove into each slit. Line an oven-safe dish with foil, place eggplant and roast 30 min. When soft to the touch, cool and peel the skin off with your fingers.'],
+   ['Open flame','Make 4 one-inch slits. Roast over a low flame or barbeque for smoky flavor. When soft to the touch, cool and peel the skin off with your fingers.']
+  ]},
+  'Remove seeds from the cooked eggplant.',
+  'Peel and chop the onion into long, thin slices. Do NOT finely chop.',
+  'Peel the ginger & garlic.',
+  'Wash and finely chop the ginger, garlic, green chili and tomatoes.',
+  'Finely chop cilantro leaves. Wash and drain.'
+ ],
+ method:[
+  'Start with a clean pan. Place over the stove, turn on stove and ensure pan is dry. Keep the stove on medium heat.',
+  'When pan is warm, add oil.',
+  'When the oil is hot enough, add cumin seeds so they splatter. Slant the pan so the seeds are fully soaked in oil, and cover as soon as you add them.',
+  'When the splattering ends, add the onion and sauté about 10 min until translucent. Do not overcook.',
+  'Add the ginger, garlic, and green chili. Stir until slightly cooked but not burned (about 5 min).',
+  'Add chopped tomatoes and sauté for about 2 min.',
+  'Add salt and cover to make a tomato mush. Then add turmeric and coriander. Sauté on medium heat, covering intermittently, until the tomatoes are well-cooked and the oil starts to separate. A little water helps prevent burning.',
+  'Add the cooked eggplant, mix while mashing for about 2–3 min.',
+  'Turn stove off. Garnish with kasoori methi, garam masala and cilantro. Enjoy!'
+ ]
+},
+{
+ id:'chana-masala', name:'Chana Masala', group:'Mains',
+ times:{prep:30,method:45},
+ ing:[
+  T('Dry or Canned Garbanzo',3,'cup'),
+  T('Onion',1,'big'),
+  T('Roma Tomatoes',4,'medium'),
+  T('Ginger',2,'cubic inch',{alt:{q:2,u:'tsp',n:'paste'}}),
+  T('Green Chili',[4,5],'',{sub:'to taste'}),
+  T('Store bought Chana Masala',2,'Tbsp'),
+  T('Home-made Chana Masala',2,'Tbsp',{opt:true,sub:'can be replaced with store-bought'}),
+  T('Turmeric powder',1,'tsp',{sub:'haldi'}),
+  F('Salt','To taste'),
+  T('Oil',[2,3],'Tbsp'),
+  T('Cumin Seeds',0.5,'Tbsp',{sub:'jeera'}),
+  T('Cilantro',1,'bunch',{sub:'for garnishing',opt:true}),
+  T('Kasoori Methi',1,'Tbsp',{opt:true}),
+  T('Tamarind',2,'Tbsp',{sfx:'paste',alt:{q:3,u:'cubic inch',n:'block'}})
+ ],
+ sub:{title:'Home-made Chana Masala', hint:'Grind in a dry spice grinder or coffee grinder.', items:[
+  T('Cumin Seeds',1,'Tbsp'),
+  T('Coriander Seeds',5,'Tbsp'),
+  T('Black (big) Cardamom',5,'piece'),
+  T('Clove',2,''),
+  T('Cinnamon Sticks',2,'inch'),
+  T('Mace',1,'pinch'),
+  T('Nutmeg',1,'pinch'),
+  T('Bay Leaf',1,''),
+  T('Black Pepper Seeds',10,'')
+ ]},
+ prep:[
+  'If using dry garbanzo beans, wash (3 times) and soak overnight. In the morning, discard the soaking water, place beans in the pressure cooker, add clean water so the beans are fully immersed, add salt and pressure cook 10 min after pressure builds.',
+  'Peel and finely chop the onion.',
+  'Peel the ginger.',
+  'Wash and finely chop the ginger & green chili.',
+  'Wash and cut the tomatoes.',
+  'If using a tamarind block instead of paste, soak the block in water, microwave 5 min, break it apart with a fork and strain through a sieve to remove the seeds. Repeat — add some water, press through the sieve with the fork — until only seeds remain.',
+  'Finely chop cilantro leaves. Wash and drain.',
+  'Grind the home-made chana masala spices (see the blend below).'
+ ],
+ method:[
+  'Start with a clean pan. Place over the stove, turn on stove and ensure pan is dry. Keep the stove on medium heat.',
+  'When pan is warm, add oil.',
+  'When the oil is hot enough, add cumin seeds so they splatter. Slant the pan so the seeds are fully soaked in oil, and cover as soon as you add them.',
+  'When the splattering ends, add the onion and sauté about 10 min until translucent.',
+  'Add the chopped ginger (or ginger paste) and green chili. Stir until slightly brown but not burned (about 10 min).',
+  'Add 1 Tbsp of the home-made chana masala and sauté for 1 min.',
+  'Add the garbanzo beans (pressure cooked or from the can) without the water. Stir and incorporate with the spices.',
+  'Add water from the pressure cooker or can. Stir. Add turmeric, the remaining home-made chana masala and the store-bought chana masala. Stir. Add tomatoes. Add more water if needed — this cooks, stirring occasionally, for about 20 min without a lid.',
+  'Add the tamarind paste. Stir. Taste and add more salt (and spices) if needed. Cook about 15 more minutes, stirring occasionally. It is done when the tomatoes and spices are fully incorporated.',
+  'Turn stove off. Garnish with kasoori methi, garam masala and cilantro. Enjoy!'
+ ]
+},
+{
+ id:'aloo-gobhi', name:'Aloo Gobhi', group:'Mains',
+ times:{prep:10,method:20},
+ ing:[
+  T('Cauliflower',1,'head',{sub:'medium size'}),
+  T('Potatoes',2,'',{sub:'medium size',opt:true}),
+  T('Roma Tomatoes',[2,3],'',{sub:'depending on size'}),
+  T('Ginger',1,'cubic inch',{alt:{q:1,u:'tsp',n:'paste'}}),
+  T('Garlic',2,'clove',{alt:{q:1,u:'tsp',n:'paste'}}),
+  T('Green Chili',3,'',{sub:'to taste'}),
+  T('Turmeric powder',1,'tsp',{sub:'haldi'}),
+  F('Salt','To taste'),
+  T('Oil',[2,3],'Tbsp'),
+  T('Dry Red Chili',1,''),
+  T('Asafoetida',1,'pinch',{sub:'hing',opt:true}),
+  T('Cumin Seeds',0.5,'Tbsp',{sub:'jeera, or mustard seeds'}),
+  T('Cilantro',1,'bunch',{sub:'for garnishing',opt:true}),
+  T('Kasoori Methi',1,'Tbsp',{opt:true})
+ ],
+ prep:[
+  'Cut cauliflower into 1 cubic inch pieces, or buy a frozen packet. Wash and drain.',
+  'Wash and cut potatoes into 1 cubic inch pieces. (Red ones work well and do not need peeling.)',
+  'Peel the ginger & garlic.',
+  'Wash and finely chop the ginger, garlic, green chili and tomatoes.',
+  'Finely chop cilantro leaves; wash and drain.'
+ ],
+ method:[
+  'Start with a clean pan. Place over the stove, turn on stove and ensure pan is dry. Keep the stove on medium heat.',
+  'When pan is warm, add oil.',
+  'When the oil is hot enough, add red chili, asafoetida and cumin seeds so they splatter. Slant the pan so the seeds are fully soaked in oil, and cover as soon as you add them. (Mustard seeds work instead of, or in addition to, cumin.)',
+  'When the splattering ends, add the chopped ginger, garlic and green chili. Stir until slightly cooked but not burned, 1–2 min depending on how hot the oil is.',
+  'Add the cauliflower and potatoes and stir until the cauliflower is slightly red/brown, 5–10 min.',
+  'Add turmeric powder and salt. Stir 2–3 minutes. Sprinkle with water if it gets too dry and starts to burn.',
+  'Add the chopped tomatoes, stir and cover. Keep on low heat until the tomatoes are slightly cooked — they will release water and go mushy. Uncover and cook longer until fully done and at the consistency you like.',
+  'Turn stove off. Garnish with kasoori methi, garam masala and cilantro. Enjoy!'
+ ]
+},
+{
+ id:'masala-bhindi', name:'Masala Bhindi', group:'Mains',
+ times:{prep:10,method:30},
+ ing:[
+  T('Okra',1,'lb',{sub:'tender & medium size'}),
+  T('Onion',[1,2],'medium'),
+  T('Ginger',1,'cubic inch',{alt:{q:1,u:'tsp',n:'paste'}}),
+  T('Garlic',4,'clove',{alt:{q:1,u:'tsp',n:'paste'}}),
+  T('Green Chili',3,'',{sub:'to taste'}),
+  T('Turmeric powder',1,'tsp',{sub:'haldi'}),
+  F('Salt','To taste'),
+  T('Oil',[2,3],'Tbsp'),
+  T('Cumin Seeds',0.5,'Tbsp',{sub:'or mustard seeds'}),
+  T('Asafoetida',1,'pinch',{sub:'hing'}),
+  T('Lemon juice',1,'Tbsp'),
+  T('Home-made bhindi masala',1,'Tbsp',{sub:'fennel : coriander seeds : fenugreek : nigella  ::  5 : 5 : 1 : 1'})
+ ],
+ prep:[
+  'Wash the okra and allow it to dry. This is very important — cutting wet okra leads to a slimy disaster. When dry, cut into circles (across the length) or long pieces (along the length), removing the short head.',
+  'Cut the onions into fine, long slices (watch those tears!). Do NOT chop finely.',
+  'Peel the ginger & garlic.',
+  'Wash and finely chop the ginger, garlic & green chili.',
+  'Squeeze the lemon juice. It helps remove the sliminess that comes from cut okra meeting water.'
+ ],
+ method:[
+  'Start with a clean pan. Place over the stove, turn on stove and ensure pan is dry. Keep the stove on medium heat.',
+  'When pan is warm, add oil.',
+  'Add the cut okra and cook on medium, stirring occasionally. Do not cover. It will get slimy for a while — cook through that phase until the okra is soft, no longer slimy and slightly brown. Add salt and cook 2 min. Cool and empty into a pot.',
+  'Start again with a clean pan on medium heat, dry.',
+  'When pan is warm, add oil.',
+  'When the oil is hot enough, add cumin seeds so they splatter. Slant the pan so the seeds are fully soaked in oil, and cover as soon as you add them.',
+  'When the splattering ends, add the chopped onions and stir until translucent and slightly brown. Add the ginger, garlic and green chili. Stir until slightly cooked but not burned, 1–2 min.',
+  'Add the cooked okra, home-made bhindi masala, turmeric, and salt if needed. After a few minutes add the lemon juice. Stir until fully cooked. Enjoy!'
+ ]
+},
+{
+ id:'green-beans', name:'Green Beans', group:'Mains',
+ times:{prep:10,method:20},
+ ing:[
+  T('Green Beans',1,'bag'),
+  T('Potatoes',2,'',{sub:'medium size',opt:true}),
+  T('Roma Tomatoes',[2,3],'',{sub:'depending on size'}),
+  T('Ginger',1,'cubic inch',{alt:{q:1,u:'tsp',n:'paste'}}),
+  T('Garlic',2,'clove',{alt:{q:1,u:'tsp',n:'paste'}}),
+  T('Green Chili',3,'',{sub:'to taste'}),
+  T('Turmeric powder',1,'tsp',{sub:'haldi'}),
+  F('Salt','To taste'),
+  T('Oil',[2,3],'Tbsp'),
+  T('Dry Red Chili',1,'',{opt:true}),
+  T('Asafoetida',1,'pinch',{sub:'hing',opt:true}),
+  T('Cumin Seeds',0.5,'Tbsp',{sub:'jeera, or mustard seeds'}),
+  T('Cilantro',1,'bunch',{sub:'for garnishing',opt:true})
+ ],
+ prep:[
+  'De-vein and cut the beans into small pieces. Wash and drain.',
+  'Wash and cut potatoes into 1 cubic inch pieces. (Red ones work well and do not need peeling.)',
+  'Peel the ginger & garlic.',
+  'Wash and finely chop the ginger, garlic, green chili and tomatoes.',
+  'Finely chop cilantro leaves; wash and drain.'
+ ],
+ method:[
+  'Start with a clean pan. Place over the stove, turn on stove and ensure pan is dry. Keep the stove on medium heat.',
+  'When pan is warm, add oil.',
+  'When the oil is hot enough, add red chili, asafoetida and cumin seeds so they splatter. Slant the pan so the seeds are fully soaked in oil, and cover as soon as you add them.',
+  'When the splattering ends, add the chopped ginger, garlic and green chili. Stir until slightly cooked but not burned, 1–2 min.',
+  'Add the beans and potatoes and stir until the potatoes are partially cooked, 5–10 min.',
+  'Add turmeric powder and salt. Stir 2–3 minutes. Sprinkle with water if it gets too dry and starts to burn.',
+  'Add the chopped tomatoes, stir and cover. Keep on low heat until the tomatoes are slightly cooked and mushy. Uncover and cook longer until fully done and at the consistency you like.',
+  'Turn stove off. Garnish with garam masala and cilantro. Enjoy!'
+ ]
+},
+{
+ id:'quinoa-vegetables', name:'Quinoa with Mixed Vegetables', group:'Mains',
+ blurb:'Very easy. Goes well with chutney.',
+ times:{prep:10,method:20},
+ ing:[
+  T('Mixed Vegetables',2,'cup'),
+  T('Quinoa',1,'cup'),
+  T('Ginger',1,'cubic inch',{alt:{q:1,u:'tsp',n:'paste'}}),
+  T('Green Chili',3,'',{sub:'to taste'}),
+  T('Turmeric powder',1,'tsp',{sub:'haldi'}),
+  F('Salt','To taste'),
+  T('Oil',[2,3],'Tbsp'),
+  T('Cumin Seeds',0.5,'Tbsp',{sub:'jeera, or mustard seeds'}),
+  T('Cilantro',1,'bunch',{sub:'for garnishing',opt:true}),
+  T('Lemon',1,'')
+ ],
+ prep:[
+  'Boil/cook the quinoa per packet instructions. Drain, cool and dry out.',
+  'Peel the ginger.',
+  'Wash and finely chop the ginger and green chili.',
+  'Finely chop cilantro leaves; wash and drain.'
+ ],
+ method:[
+  'Start with a clean pan. Place over the stove, turn on stove and ensure pan is dry. Keep the stove on medium heat.',
+  'When pan is warm, add oil.',
+  'When the oil is hot enough, add cumin seeds so they splatter. Slant the pan so the seeds are fully soaked in oil.',
+  'When the splattering ends, add the chopped ginger and green chili. Stir until slightly cooked but not burned, 1–2 min.',
+  'Add the mixed vegetables, turmeric, and salt and cook until done.',
+  'Allow to cool.',
+  'Mix with the cooked quinoa.',
+  'Garnish with lemon juice and finely chopped cilantro. Enjoy!'
+ ]
+},
+{
+ id:'cilantro-chutney', name:'Cilantro Chutney', group:'Chutneys',
+ times:{prep:5,method:5},
+ ing:[
+  T('Cilantro leaves',1,'bunch'),
+  T('Ginger',1,'cubic inch'),
+  T('Green Chili',[7,8],'',{sub:'to taste'}),
+  T('Tomatoes',2,'big'),
+  T('Cumin Seeds',0.5,'Tbsp',{sub:'jeera, or powder'}),
+  F('Salt','To taste'),
+  T('Lemon',1,'')
+ ],
+ prep:[
+  'Peel the ginger. Remove the stems from the chili.',
+  'Cut the ends off the cilantro bunch from the stem side.',
+  'Thoroughly wash and drain the cilantro leaves, ginger, chili and tomatoes.',
+  'Cut the tomatoes and ginger into medium-sized pieces.',
+  'Squeeze the lemon juice into the container you will blend in. Remove seeds.'
+ ],
+ method:[
+  'Blend the tomatoes with the lemon juice.',
+  'Add the cilantro, ginger, and chili in portions and blend to a smooth consistency.',
+  'Add salt to taste.'
+ ]
+},
+{
+ id:'mint-cilantro-chutney', name:'Mint Cilantro Chutney', group:'Chutneys',
+ times:{prep:5,method:5},
+ ing:[
+  T('Mint leaves',0.5,'bunch'),
+  T('Cilantro leaves',1,'bunch'),
+  T('Ginger',1,'cubic inch'),
+  T('Green Chili',[7,8],'',{sub:'to taste'}),
+  T('Tomatoes',1,''),
+  T('Raw mango',1,''),
+  T('Cumin Seeds',0.5,'Tbsp',{sub:'jeera, or powder'}),
+  F('Salt','To taste'),
+  T('Lemon',1,'')
+ ],
+ prep:[
+  'Peel the ginger. Remove the stems from the chili.',
+  'Cut the ends off the cilantro bunch from the stem side.',
+  'Pick the mint leaves.',
+  'Thoroughly wash and drain the cilantro & mint leaves, ginger, chili, raw mango and tomato.',
+  'Cut the tomato and ginger into medium-sized pieces.',
+  'Peel and chop the raw mango — remove the seed.',
+  'Squeeze the lemon juice into the container you will blend in. Remove seeds.'
+ ],
+ method:[
+  'Blend the tomato with the lemon juice.',
+  'Add the mint, cilantro, ginger, mango and chili in portions and blend to a smooth consistency.',
+  'Add salt to taste.'
+ ]
+}
+];
+
+const BY_ID=Object.fromEntries(R.map(r=>[r.id,r]));
+
+/* ------------------------------------------------------------------ store */
+const KEY='recipes-for-ayush-v1';
+let S={checks:{},scales:{},variant:{}};
+try{const raw=localStorage.getItem(KEY); if(raw) S=Object.assign(S,JSON.parse(raw));}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+
+/* ------------------------------------------------------------------ format */
+const FRACS=[[0,''],[0.125,'⅛'],[0.25,'¼'],[1/3,'⅓'],[0.375,'⅜'],[0.5,'½'],[0.625,'⅝'],[2/3,'⅔'],[0.75,'¾'],[0.875,'⅞'],[1,'']];
+function fmt(v){
+  if(v==null||!isFinite(v))return'';
+  if(v<0.0625) return (Math.round(v*100)/100).toString();
+  let whole=Math.floor(v+1e-9), frac=v-whole, best=FRACS[0], bd=9;
+  for(const f of FRACS){const d=Math.abs(frac-f[0]); if(d<bd){bd=d;best=f;}}
+  if(bd<=0.045){
+    if(best[0]===1){whole+=1;best=FRACS[0];}
+    if(best[1]) return whole?whole+best[1]:best[1];
+    return String(whole);
+  }
+  return (Math.round(v*100)/100).toString();
+}
+const INVAR=new Set(['Tbsp','tsp','lb','oz','medium','big','cubic inch','']);
+function unit(u,v){
+  if(!u||INVAR.has(u))return u;
+  const many=Math.abs(v-1)>1e-9;
+  if(!many)return u;
+  if(u==='bunch')return'bunches'; if(u==='pinch')return'pinches'; if(u==='inch')return'inches';
+  return u+'s';
+}
+function qtyText(q,u,s){
+  if(Array.isArray(q)){
+    const a=q[0]*s,b=q[1]*s;
+    return fmt(a)+'–'+fmt(b)+(u?' '+unit(u,b):'');
+  }
+  const v=q*s;
+  return fmt(v)+(u?' '+unit(u,v):'');
+}
+const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+/* ------------------------------------------------------------------ state */
+function scaleOf(id){return S.scales[id]||1;}
+function variantOf(r){return S.variant[r.id]|| (r.variants?Object.keys(r.variants)[0]:null);}
+function stepKeys(r){
+  const v=variantOf(r); const k=[];
+  r.ing.forEach((_,i)=>k.push('i'+i));
+  if(r.sub) r.sub.items.forEach((_,i)=>k.push('s'+i));
+  r.prep.forEach((_,i)=>k.push('p'+i));
+  r.method.forEach((_,i)=>k.push('m'+i));
+  if(r.variants) r.variants[v].forEach((_,i)=>k.push('v'+v+i));
+  return k;
+}
+function countDone(r){
+  const ks=stepKeys(r); let n=0;
+  for(const k of ks) if(S.checks[r.id+':'+k]) n++;
+  return [n,ks.length];
+}
+function isOn(id,k){return !!S.checks[id+':'+k];}
+
+/* ------------------------------------------------------------------ render */
+const view=document.getElementById('view');
+const railList=document.getElementById('railList');
+const picker=document.getElementById('picker');
+let current=null;
+
+function ingRow(rid,key,it,s){
+  const on=isOn(rid,key);
+  let right;
+  if(it.free){ right='<span class="qty">'+esc(it.free)+'</span>'; }
+  else{
+    let main=qtyText(it.q,it.u,s)+(it.sfx?' '+esc(it.sfx):'');
+    let alt=it.alt?'<span class="alt">or '+esc(qtyText(it.alt.q,it.alt.u,s))+(it.alt.n?' '+esc(it.alt.n):'')+'</span>':'';
+    let was=(s!==1)?'<span class="was">was '+esc(qtyText(it.q,it.u,1))+'</span>':'';
+    right='<span class="qty'+(s!==1?' scaled':'')+'">'+esc(main)+alt+was+'</span>';
+  }
+  const sub=(it.sub||it.opt)?'<span class="sub">'+[it.opt?'optional':'',it.sub||''].filter(Boolean).join(' · ')+'</span>':'';
+  return '<label class="ing'+(on?' done':'')+'" for="c-'+rid+'-'+key+'">'
+    +'<input type="checkbox" id="c-'+rid+'-'+key+'" data-k="'+key+'"'+(on?' checked':'')+'>'
+    +'<span class="nm">'+esc(it.n)+sub+'</span>'+right+'</label>';
+}
+function stepRow(rid,key,st){
+  const on=isOn(rid,key);
+  let body;
+  if(typeof st==='string') body=esc(st);
+  else{
+    body=esc(st.t)+'<ul class="opts">'+st.opts.map(o=>'<li><b>'+esc(o[0])+'</b> — '+esc(o[1])+'</li>').join('')+'</ul>';
+  }
+  return '<li class="'+(on?'done':'')+'"><span class="num"></span>'
+    +'<input type="checkbox" id="c-'+rid+'-'+key+'" data-k="'+key+'"'+(on?' checked':'')+'>'
+    +'<label class="txt" for="c-'+rid+'-'+key+'">'+body+'</label></li>';
+}
+
+function render(id){
+  const r=BY_ID[id]; if(!r)return;
+  current=id;
+  const s=scaleOf(id), v=variantOf(r), [done,total]=countDone(r);
+  const pres=[1,1.5,2,3];
+  let h='';
+
+  h+='<div class="head pad">';
+  h+='<div class="eyebrow">'+esc(r.group)+'</div>';
+  h+='<h2>'+esc(r.name)+'</h2>';
+  if(r.blurb) h+='<p style="margin:9px 0 0;color:var(--muted);font-size:14.5px;max-width:62ch">'+esc(r.blurb)+'</p>';
+  h+='<div class="times"><span class="chip">Prep '+r.times.prep+' min</span><span class="chip">Cook '+r.times.method+' min</span>'
+    +(s!==1?'<span class="chip" style="background:var(--hot-soft);color:var(--hot)">×'+fmt(s)+' batch</span>':'')+'</div>';
+  h+='</div>';
+
+  h+='<div class="scalebar pad"><div class="inner">';
+  h+='<span class="scalelabel">Batch</span><div class="scales">';
+  pres.forEach(p=>{h+='<button class="sc" data-s="'+p+'" aria-pressed="'+(Math.abs(s-p)<1e-9)+'">×'+fmt(p)+'</button>';});
+  h+='</div>';
+  h+='<span class="custom"><input id="customScale" type="number" min="0.25" max="20" step="0.25" value="'+(Math.round(s*100)/100)+'" aria-label="Custom batch multiplier">×</span>';
+  h+='<span class="spacer"></span><button class="ghost" id="clearBtn">Uncheck all</button>';
+  h+='</div>';
+  h+='<div class="progress"><div class="bar"><i style="width:'+(total?Math.round(done/total*100):0)+'%"></i></div><span class="pct">'+done+' / '+total+'</span></div>';
+  h+='</div>';
+
+  h+='<div class="pad">';
+
+  if(r.paste){
+    const need=r.paste*s;
+    h+='<div class="note"><b>Needs '+esc(fmt(need))+' '+unit('cup',need)+' of curry paste.</b> '
+      +(s!==1?'That is ×'+fmt(s)+' the base amount. ':'')
+      +'Make the <a href="#curry-paste">Curry Paste</a> first, or pull it from the fridge.</div>';
+  }
+  if(r.note) h+='<div class="note">'+r.note+'</div>';
+
+  h+='<section class="blk"><div class="blk-h"><h3>Ingredients</h3><span>'+r.ing.length+' items</span></div>';
+  h+='<div class="card">'+r.ing.map((it,i)=>ingRow(r.id,'i'+i,it,s)).join('')+'</div></section>';
+
+  if(r.sub){
+    h+='<section class="blk"><div class="blk-h"><h3>'+esc(r.sub.title)+'</h3><span>'+esc(r.sub.hint)+'</span></div>';
+    h+='<div class="card">'+r.sub.items.map((it,i)=>ingRow(r.id,'s'+i,it,s)).join('')+'</div></section>';
+  }
+
+  h+='<section class="blk"><div class="blk-h"><h3>Preparation</h3><span>'+r.times.prep+' min</span></div>';
+  h+='<ol class="steps card">'+r.prep.map((st,i)=>stepRow(r.id,'p'+i,st)).join('')+'</ol></section>';
+
+  h+='<section class="blk"><div class="blk-h"><h3>Method</h3><span>'+r.times.method+' min</span></div>';
+  h+='<ol class="steps card">'+r.method.map((st,i)=>stepRow(r.id,'m'+i,st)).join('')+'</ol></section>';
+
+  if(r.variants){
+    h+='<section class="blk"><div class="blk-h"><h3>'+esc(r.variantLabel)+'</h3><span>pick one</span></div>';
+    h+='<div class="variants">'+Object.keys(r.variants).map(k=>'<button class="vb" data-v="'+k+'" aria-pressed="'+(k===v)+'">'+esc(k)+'</button>').join('')+'</div>';
+    h+='<ol class="steps card" style="counter-reset:s '+r.method.length+'">'+r.variants[v].map((st,i)=>stepRow(r.id,'v'+v+i,st)).join('')+'</ol></section>';
+  }
+
+  h+='<p class="foot">From the family recipe document. Times are for a single batch and do not scale with the multiplier — a doubled pan needs longer to caramelize and reduce, not twice as long. Checkmarks and batch size are remembered on this device.</p>';
+  h+='</div>';
+
+  view.innerHTML=h;
+  wire(r);
+  renderRail();
+  if(location.hash.slice(1)!==id) history.replaceState(null,'','#'+id);
+  picker.value=id;
+}
+
+function wire(r){
+  view.querySelectorAll('input[type=checkbox]').forEach(cb=>{
+    cb.addEventListener('change',()=>{
+      const k=cb.dataset.k, key=r.id+':'+k;
+      if(cb.checked) S.checks[key]=1; else delete S.checks[key];
+      save();
+      const row=cb.closest('li')||cb.closest('label.ing');
+      if(row) row.classList.toggle('done',cb.checked);
+      refreshProgress(r);
+      renderRail();
+    });
+  });
+  view.querySelectorAll('.sc').forEach(b=>b.addEventListener('click',()=>{
+    S.scales[r.id]=parseFloat(b.dataset.s); save(); render(r.id);
+  }));
+  const ci=view.querySelector('#customScale');
+  if(ci) ci.addEventListener('change',()=>{
+    let v=parseFloat(ci.value);
+    if(!isFinite(v)||v<=0) v=1;
+    v=Math.min(20,Math.max(0.25,v));
+    S.scales[r.id]=v; save(); render(r.id);
+  });
+  const cb=view.querySelector('#clearBtn');
+  if(cb) cb.addEventListener('click',()=>{
+    stepKeys(r).forEach(k=>delete S.checks[r.id+':'+k]);
+    save(); render(r.id);
+  });
+  view.querySelectorAll('.vb').forEach(b=>b.addEventListener('click',()=>{
+    S.variant[r.id]=b.dataset.v; save(); render(r.id);
+  }));
+}
+
+function refreshProgress(r){
+  const [d,t]=countDone(r);
+  const bar=view.querySelector('.bar i'), pct=view.querySelector('.pct');
+  if(bar) bar.style.width=(t?Math.round(d/t*100):0)+'%';
+  if(pct) pct.textContent=d+' / '+t;
+}
+
+function renderRail(){
+  const groups=[];
+  R.forEach(r=>{let g=groups.find(x=>x[0]===r.group); if(!g){g=[r.group,[]];groups.push(g);} g[1].push(r);});
+  railList.innerHTML=groups.map(([g,items])=>
+    '<div class="grp"><div class="grp-h">'+esc(g)+'</div>'+items.map(r=>{
+      const [d,t]=countDone(r);
+      const tick=d>0?'<span class="tick">'+(d===t?'done':d+'/'+t)+'</span>':'';
+      return '<button class="rl" data-id="'+r.id+'" aria-current="'+(r.id===current)+'">'+tick+esc(r.name)+'</button>';
+    }).join('')+'</div>').join('');
+  railList.querySelectorAll('.rl').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.id;}));
+}
+
+picker.innerHTML=R.map(r=>'<option value="'+r.id+'">'+esc(r.name)+'</option>').join('');
+picker.addEventListener('change',()=>{location.hash=picker.value;});
+window.addEventListener('hashchange',()=>{
+  const id=location.hash.slice(1);
+  render(BY_ID[id]?id:'rajma');
+  window.scrollTo({top:0,behavior:'instant'});
+});
+render(BY_ID[location.hash.slice(1)]?location.hash.slice(1):'rajma');
+</script>
+</body>
+</html>
